@@ -209,10 +209,14 @@ class DirectoryParser(BaseParser):
                         }
                     )
                 else:
+                    warning = warnings[-1] if warnings else ""
                     failed_files.append(
                         {
                             "path": cf.rel_path,
                             "parser": parser_name,
+                            "error": warning.removeprefix(f"Failed to parse {cf.rel_path}: ")
+                            .removeprefix(f"Failed to upload {cf.rel_path}: ")
+                            or "解析失败，未生成内容",
                         }
                     )
 
@@ -380,32 +384,34 @@ class DirectoryParser(BaseParser):
         if parser:
             try:
                 sub_result = await parser.parse(str(src_file))
-                if sub_result.temp_dir_path:
-                    if preserve_structure:
-                        parent = str(PurePosixPath(rel_path).parent)
-                        dest = f"{target_uri}/{parent}" if parent != "." else target_uri
-                    else:
-                        dest = target_uri
+                if not sub_result.temp_dir_path:
+                    detail = "; ".join(sub_result.warnings) or "解析失败，未生成内容"
+                    raise ValueError(detail)
+                if preserve_structure:
+                    parent = str(PurePosixPath(rel_path).parent)
+                    dest = f"{target_uri}/{parent}" if parent != "." else target_uri
+                else:
+                    dest = target_uri
 
-                    local_resource_dir = DirectoryParser._detect_resource_dir(src_file)
-                    if local_resource_dir is not None:
-                        await DirectoryParser._copy_local_resources_to_vikingfs(
-                            local_resource_dir, dest, viking_fs
-                        )
-                        await DirectoryParser._merge_temp(
-                            viking_fs,
-                            sub_result.temp_dir_path,
-                            dest,
-                        )
-                        await DirectoryParser._rewrite_resource_paths_in_vikingfs(
-                            viking_fs, dest, dest
-                        )
-                    else:
-                        await DirectoryParser._merge_temp(
-                            viking_fs,
-                            sub_result.temp_dir_path,
-                            dest,
-                        )
+                local_resource_dir = DirectoryParser._detect_resource_dir(src_file)
+                if local_resource_dir is not None:
+                    await DirectoryParser._copy_local_resources_to_vikingfs(
+                        local_resource_dir, dest, viking_fs
+                    )
+                    await DirectoryParser._merge_temp(
+                        viking_fs,
+                        sub_result.temp_dir_path,
+                        dest,
+                    )
+                    await DirectoryParser._rewrite_resource_paths_in_vikingfs(
+                        viking_fs, dest, dest
+                    )
+                else:
+                    await DirectoryParser._merge_temp(
+                        viking_fs,
+                        sub_result.temp_dir_path,
+                        dest,
+                    )
                 return True
             except Exception as exc:
                 warnings.append(f"Failed to parse {rel_path}: {exc}")
