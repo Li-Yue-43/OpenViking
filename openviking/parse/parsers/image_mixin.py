@@ -220,6 +220,8 @@ def _rewrite_image_filenames(content: str, rewrite_map: dict) -> str:
 
         if basename in rewrite_map:
             new_basename = rewrite_map[basename]
+            if new_basename is None:
+                return match.group(0)
             new_ref = f"{prefix}/{new_basename}" if prefix else new_basename
             return f"{lead}{new_ref}{trail}"
 

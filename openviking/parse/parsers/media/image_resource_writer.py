@@ -196,7 +196,7 @@ async def write_embedded_images(
     images_dir_uri: str,
     extracted_images: List[Tuple[str, bytes]],
     config: Optional[ImageConfig] = None,
-) -> Dict[str, str]:
+) -> Dict[str, Optional[str]]:
     """Persist multiple embedded images and return a reference rewrite map.
 
     Args:
@@ -208,16 +208,28 @@ async def write_embedded_images(
     Returns:
         Mapping ``{original_filename: reference_filename}``. For large images
         the value is the preview filename; for small images it equals the key.
+        A ``None`` value means the image was skipped and its original Markdown
+        reference is retained so the missing image remains visible in previews.
     """
-    rewrite_map: Dict[str, str] = {}
+    rewrite_map: Dict[str, Optional[str]] = {}
     for filename, image_bytes in extracted_images:
-        written = await write_embedded_image(
-            viking_fs,
-            images_dir_uri,
-            filename,
-            image_bytes,
-            config=config,
-        )
+        try:
+            written = await write_embedded_image(
+                viking_fs,
+                images_dir_uri,
+                filename,
+                image_bytes,
+                config=config,
+            )
+        except Exception as e:
+            logger.warning(
+                "Skipping embedded image %s because it could not be processed: %s",
+                filename,
+                e,
+                exc_info=True,
+            )
+            rewrite_map[filename] = None
+            continue
         if written.reference_filename:
             rewrite_map[filename] = written.reference_filename
     return rewrite_map
